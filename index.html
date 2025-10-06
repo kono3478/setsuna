@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>刹那の見切り</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&family=Zen+Old+Mincho:wght@700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            touch-action: manipulation; /* ダブルタップによるズームを無効化 */
+            overflow: hidden;
+            perspective: 800px; /* 3D回転のために追加 */
+        }
+        .font-mincho {
+            font-family: 'Zen Old Mincho', serif;
+        }
+        .no-select {
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            -khtml-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+
+        /* --- Pixel Art Styles --- */
+        #game-visual {
+            position: relative;
+            overflow: hidden;
+            transition: background-color 0.5s ease;
+        }
+
+        .wind-streak {
+            position: absolute;
+            width: 120px;
+            height: 2px;
+            background: linear-gradient(to right, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0));
+            border-radius: 50%;
+            transform: skewX(-45deg);
+            left: -150px; /* Start position */
+            animation: wind-blow linear infinite;
+        }
+
+        @keyframes wind-blow {
+            from { left: -150px; }
+            to { left: 110%; } /* End position relative to parent */
+        }
+
+        .samurai {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 120px;
+        }
+
+        .samurai-head {
+            position: absolute;
+            background: #ffc2a1;
+            width: 40px;
+            height: 40px;
+            top: 0;
+            left: 20px;
+            box-shadow: 0 -10px 0 0 #333; /* Chonmage */
+        }
+        .samurai-body {
+            position: absolute;
+            background: #5a5a8c;
+            width: 80px;
+            height: 80px;
+            top: 40px;
+        }
+        .samurai-sword {
+            position: absolute;
+            background: #ccc;
+            width: 10px;
+            height: 100px;
+            top: 10px;
+            left: -15px;
+            transform: rotate(-25deg);
+            border: 2px solid #333;
+        }
+        .leaf {
+            position: absolute;
+            width: 30px;
+            height: 40px;
+            background: #6a9c3a;
+            border-radius: 50% 0 50% 0;
+            top: -50px;
+            left: 10%;
+            animation: fall 5s linear infinite;
+            animation-play-state: paused;
+        }
+        
+        .leaf-half {
+            position: absolute;
+            width: 15px;
+            height: 40px;
+            background: #6a9c3a;
+            opacity: 0;
+        }
+        
+        #leaf-left {
+            border-radius: 50% 0 0 50% / 40% 0 0 40%;
+            transform-origin: top right;
+        }
+
+        #leaf-right {
+             border-radius: 0 50% 50% 0 / 0 40% 40% 0;
+             transform-origin: top left;
+        }
+
+        @keyframes fall {
+            0% {
+                transform: translateY(0vh) translateX(0vw) rotate(0deg) rotateY(0deg);
+            }
+            25% {
+                transform: translateY(20vh) translateX(30vw) rotate(120deg) rotateY(180deg);
+            }
+            50% {
+                transform: translateY(45vh) translateX(15vw) rotate(240deg) rotateY(360deg);
+            }
+            75% {
+                transform: translateY(70vh) translateX(40vw) rotate(360deg) rotateY(540deg);
+            }
+            100% {
+                transform: translateY(calc(100vh + 50px)) translateX(25vw) rotate(480deg) rotateY(720deg);
+            }
+        }
+        
+        .flash {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: white;
+            opacity: 0;
+            animation: screen-flash 0.3s ease-out;
+        }
+
+        @keyframes screen-flash {
+            0% { opacity: 0.7; }
+            100% { opacity: 0; }
+        }
+
+        @keyframes leaf-flash {
+            0%, 100% { background-color: #6a9c3a; box-shadow: none; }
+            50% { background-color: #d4ff7d; box-shadow: 0 0 20px 8px #d4ff7d; }
+        }
+
+        .flashing {
+            animation-name: leaf-flash, fall;
+            animation-duration: 0.2s, 5s;
+            animation-timing-function: ease-in-out, linear;
+            animation-iteration-count: 1, infinite;
+            animation-play-state: running, paused; /* flash runs, fall is paused by this class */
+        }
+        
+        /* --- Stage Themes --- */
+        .theme-plains {
+            background: #4a4a69;
+            background-image: 
+                linear-gradient(rgba(255,255,255,0.05) 2px, transparent 2px),
+                linear-gradient(90deg, rgba(255,255,255,0.05) 2px, transparent 2px);
+            background-size: 40px 40px;
+        }
+
+        .theme-bamboo {
+            background-color: #0d1a16;
+        }
+        .theme-bamboo::before, .theme-bamboo::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            height: 100%;
+            background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 58px, #07100d 58px, #07100d 60px);
+            z-index: 0;
+        }
+        .theme-bamboo::before { 
+            left: 15%; 
+            width: 25px;
+            background-color: #3a5f45;
+        }
+        .theme-bamboo::after { 
+            left: 80%; 
+            width: 30px; 
+            background-color: #2a4a35;
+        }
+
+        .theme-snow {
+            background-color: #d1d5db;
+        }
+        .snow-flake {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background: white;
+            border-radius: 50%;
+            top: -10px;
+            animation: fall-snow linear infinite;
+            pointer-events: none;
+        }
+        @keyframes fall-snow {
+            from { transform: translateY(0) translateX(0); }
+            to { transform: translateY(110vh) translateX(30px); }
+        }
+
+        .stage-btn.active {
+            background-color: #3b82f6;
+            box-shadow: 0 0 10px #3b82f6;
+        }
+
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex flex-col min-h-screen justify-center items-center p-4 no-select">
+
+    <div id="game-container" class="w-full max-w-4xl text-center">
+        <h1 class="text-4xl md:text-5xl font-bold mb-4 font-mincho">刹那の見切り</h1>
+        
+        <div id="status-display" class="relative w-full h-48 md:h-64 flex justify-center items-center bg-black rounded-lg shadow-2xl mb-6 border-4 border-gray-700">
+            <div id="game-visual" class="absolute top-0 left-0 w-full h-full">
+                <div class="wind-streak" style="top: 20%; animation-duration: 1.8s; animation-delay: -0.5s;"></div>
+                <div class="wind-streak" style="top: 45%; animation-duration: 2.2s; animation-delay: 0s;"></div>
+                <div class="wind-streak" style="top: 70%; animation-duration: 1.5s; animation-delay: -1.2s;"></div>
+                <div class="samurai">
+                    <div class="samurai-head"></div>
+                    <div class="samurai-body"></div>
+                    <div class="samurai-sword"></div>
+                </div>
+                <div id="leaf" class="leaf"></div>
+                <div id="leaf-left" class="leaf-half"></div>
+                <div id="leaf-right" class="leaf-half"></div>
+            </div>
+            <p id="status-text" class="relative text-5xl md:text-8xl font-bold font-mincho tracking-widest text-white" style="text-shadow: 2px 2px 4px #000;"></p>
+        </div>
+
+        <div class="flex flex-col md:flex-row gap-4 w-full">
+            <div id="player1-area" class="flex-1 p-6 bg-blue-900/50 rounded-lg border-2 border-blue-500/50 transition-all duration-200 cursor-pointer">
+                <h2 class="text-2xl font-bold text-blue-300">プレイヤー１</h2>
+                <p class="text-lg text-blue-200">「A」キー</p>
+                <p id="p1-result" class="text-xl h-8 mt-2 font-semibold"></p>
+            </div>
+            <div id="player2-area" class="flex-1 p-6 bg-red-900/50 rounded-lg border-2 border-red-500/50 transition-all duration-200 cursor-pointer">
+                <h2 class="text-2xl font-bold text-red-300">プレイヤー２</h2>
+                <p class="text-lg text-red-200">「L」キー</p>
+                <p id="p2-result" class="text-xl h-8 mt-2 font-semibold"></p>
+            </div>
+        </div>
+        
+        <div class="mt-6 mb-2">
+            <h3 class="text-lg text-gray-400 mb-2">舞台を選択</h3>
+            <div class="flex justify-center gap-4">
+                <button class="stage-btn bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-6 rounded-lg transition-colors" data-theme="theme-plains">平原</button>
+                <button class="stage-btn bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-6 rounded-lg transition-colors" data-theme="theme-bamboo">竹林</button>
+                <button class="stage-btn bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-6 rounded-lg transition-colors" data-theme="theme-snow">雪原</button>
+            </div>
+        </div>
+
+        <div class="mt-4">
+            <button id="start-button" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-12 rounded-lg text-2xl transition-transform transform hover:scale-105 shadow-lg">
+                開始
+            </button>
+        </div>
+        
+    </div>
+
+    <script>
+        const statusText = document.getElementById('status-text');
+        const startButton = document.getElementById('start-button');
+        const player1Area = document.getElementById('player1-area');
+        const player2Area = document.getElementById('player2-area');
+        const p1Result = document.getElementById('p1-result');
+        const p2Result = document.getElementById('p2-result');
+        const leaf = document.getElementById('leaf');
+        const gameVisual = document.getElementById('game-visual');
+        const stageButtons = document.querySelectorAll('.stage-btn');
+
+        let gameState = 'waiting'; // waiting, ready, go, done
+        let timer = null;
+        let startTime = 0;
+        let currentTheme = 'theme-plains';
+
+        // --- Theme Logic ---
+        function createSnowflakes() {
+            const existingSnow = gameVisual.querySelectorAll('.snow-flake');
+            existingSnow.forEach(flake => flake.remove());
+
+            for (let i = 0; i < 40; i++) {
+                const flake = document.createElement('div');
+                flake.className = 'snow-flake';
+                flake.style.left = `${Math.random() * 100}%`;
+                flake.style.animationDuration = `${Math.random() * 5 + 4}s`; // 4-9 seconds
+                flake.style.animationDelay = `-${Math.random() * 5}s`; // Start at random points
+                flake.style.opacity = `${Math.random() * 0.6 + 0.3}`; // 0.3-0.9
+                flake.style.transform = `scale(${Math.random() * 0.5 + 0.5})`;
+                gameVisual.appendChild(flake);
+            }
+        }
+        
+        function setTheme(themeName) {
+            currentTheme = themeName;
+            
+            // Remove previous theme classes
+            gameVisual.classList.remove('theme-plains', 'theme-bamboo', 'theme-snow');
+            
+            // Add new theme class
+            gameVisual.classList.add(themeName);
+
+            // Update active button style
+            stageButtons.forEach(btn => {
+                if (btn.dataset.theme === themeName) {
+                    btn.classList.add('active');
+                } else {
+                    btn.classList.remove('active');
+                }
+            });
+
+            // Handle theme-specific elements
+            const existingSnow = gameVisual.querySelectorAll('.snow-flake');
+            if (themeName === 'theme-snow') {
+                if (existingSnow.length === 0) createSnowflakes();
+            } else {
+                existingSnow.forEach(flake => flake.remove());
+            }
+        }
+
+        // --- Game Logic ---
+        function initializeGame() {
+            gameState = 'waiting';
+            statusText.textContent = '準備';
+            statusText.classList.remove('text-red-500', 'text-green-500', 'text-yellow-400', 'text-blue-400');
+            startButton.textContent = '開始';
+            startButton.disabled = false;
+            startButton.classList.remove('hidden');
+            p1Result.textContent = '';
+            p2Result.textContent = '';
+            player1Area.style.borderColor = 'rgba(59, 130, 246, 0.5)';
+            player2Area.style.borderColor = 'rgba(239, 68, 68, 0.5)';
+            
+            leaf.classList.remove('flashing');
+            leaf.style.animation = 'none';
+            leaf.offsetHeight; /* Trigger reflow */
+            leaf.style.display = 'block';
+            
+            document.getElementById('leaf-left').style.opacity = '0';
+            document.getElementById('leaf-right').style.opacity = '0';
+        }
+
+        function startGame() {
+            if (gameState !== 'waiting' && gameState !== 'done') return;
+            initializeGame();
+            gameState = 'ready';
+            statusText.textContent = '待て！';
+            statusText.classList.add('text-yellow-400');
+            startButton.classList.add('hidden');
+
+            leaf.style.animation = 'fall 5s linear infinite';
+            leaf.style.animationPlayState = 'running';
+
+            const scheduleNextSignal = () => {
+                const randomDelay = Math.random() * 4000 + 2000; // Longer delay to match animation
+                timer = setTimeout(() => {
+                    if (gameState !== 'ready') return;
+                    
+                    if (Math.random() < 0.3) {
+                        statusText.textContent = '偽！';
+                        statusText.classList.remove('text-yellow-400');
+                        statusText.classList.add('text-blue-400');
+
+                        setTimeout(() => {
+                            if (gameState === 'ready') {
+                                statusText.textContent = '待て！';
+                                statusText.classList.remove('text-blue-400');
+                                statusText.classList.add('text-yellow-400');
+                                scheduleNextSignal();
+                            }
+                        }, 800);
+                    } else {
+                        gameState = 'go';
+                        statusText.textContent = '斬！';
+                        statusText.classList.remove('text-yellow-400');
+                        statusText.classList.add('text-red-500');
+
+                        leaf.style.animationPlayState = ''; 
+                        leaf.classList.add('flashing');
+                        startTime = performance.now();
+
+                        setTimeout(() => {
+                            if (gameState === 'go') { 
+                               leaf.classList.remove('flashing');
+                               leaf.style.animationPlayState = 'running';
+                               statusText.textContent = '';
+                            }
+                        }, 200);
+                    }
+                }, randomDelay);
+            };
+
+            scheduleNextSignal();
+        }
+
+        function triggerSlashEffect() {
+            const flash = document.createElement('div');
+            flash.className = 'flash';
+            gameVisual.appendChild(flash);
+            setTimeout(() => flash.remove(), 300);
+
+            leaf.style.display = 'none';
+
+            const leafRect = leaf.getBoundingClientRect();
+            const containerRect = gameVisual.getBoundingClientRect();
+            
+            const top = leafRect.top - containerRect.top;
+            const left = leafRect.left - containerRect.left;
+
+            const leftHalf = document.getElementById('leaf-left');
+            const rightHalf = document.getElementById('leaf-right');
+
+            leftHalf.style.top = `${top}px`;
+            leftHalf.style.left = `${left}px`;
+            rightHalf.style.top = `${top}px`;
+            rightHalf.style.left = `${left + 15}px`;
+
+            leftHalf.style.opacity = '1';
+            rightHalf.style.opacity = '1';
+
+            leftHalf.animate([
+                { transform: 'rotate(0deg) translate(0, 0)', opacity: 1 },
+                { transform: 'rotate(-45deg) translate(-50px, 100px)', opacity: 0 }
+            ], { duration: 1000, easing: 'ease-in' });
+            
+            rightHalf.animate([
+                { transform: 'rotate(0deg) translate(0, 0)', opacity: 1 },
+                { transform: 'rotate(45deg) translate(50px, 100px)', opacity: 0 }
+            ], { duration: 1000, easing: 'ease-in' });
+        }
+        
+        function playerAction(player) {
+            if (gameState === 'waiting' || gameState === 'done') return;
+
+            if (gameState === 'ready') {
+                clearTimeout(timer);
+                leaf.style.animationPlayState = 'paused';
+                gameState = 'done';
+                statusText.textContent = 'フライング！';
+                statusText.classList.remove('text-yellow-400', 'text-blue-400');
+                
+                if (player === 1) {
+                    p2Result.textContent = '勝ち！';
+                    player2Area.style.borderColor = '#34D399';
+                    p1Result.textContent = '負け...';
+                    player1Area.style.borderColor = '#4B5563';
+                } else {
+                    p1Result.textContent = '勝ち！';
+                    player1Area.style.borderColor = '#34D399';
+                    p2Result.textContent = '負け...';
+                    player2Area.style.borderColor = '#4B5563';
+                }
+                
+            } else if (gameState === 'go') {
+                gameState = 'done';
+                leaf.style.animationPlayState = 'paused';
+                leaf.classList.remove('flashing');
+
+                const reactionTime = (performance.now() - startTime).toFixed(2);
+                statusText.textContent = '勝負あり！';
+                statusText.classList.remove('text-red-500');
+                statusText.classList.add('text-green-500');
+                
+                triggerSlashEffect();
+
+                if (player === 1) {
+                    p1Result.textContent = `${reactionTime} ms`;
+                    player1Area.style.borderColor = '#34D399';
+                    p2Result.textContent = '...';
+                    player2Area.style.borderColor = '#4B5563';
+                } else {
+                    p2Result.textContent = `${reactionTime} ms`;
+                    player2Area.style.borderColor = '#34D399';
+                    p1Result.textContent = '...';
+                    player1Area.style.borderColor = '#4B5563';
+                }
+            }
+            
+            if (gameState === 'done') {
+                startButton.textContent = 'もう一度';
+                startButton.disabled = false;
+                startButton.classList.remove('hidden');
+            }
+        }
+
+        // --- Event Listeners ---
+        startButton.addEventListener('click', () => {
+            if (gameState === 'waiting' || gameState === 'done') {
+                startGame();
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (gameState === 'ready' || gameState === 'go') {
+                if (e.key.toLowerCase() === 'a') {
+                    playerAction(1);
+                } else if (e.key.toLowerCase() === 'l') {
+                    playerAction(2);
+                }
+            }
+        });
+
+        stageButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                setTheme(button.dataset.theme);
+            });
+        });
+
+        player1Area.addEventListener('click', () => playerAction(1));
+        player2Area.addEventListener('click', () => playerAction(2));
+
+        initializeGame();
+        setTheme('theme-plains'); // Set initial theme
+    </script>
+</body>
+</html>
+
